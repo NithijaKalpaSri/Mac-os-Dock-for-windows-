@@ -1,0 +1,22 @@
+# Build output
+target/
+dist/
+*.pdb
+
+# The locally installed copy, with your own pins and settings
+app/
+dock.ini
+library.ini
+taskbar.restore
+timing.txt
+cache/
+
+# Editors, tools and Windows leftovers
+.vscode/
+.idea/
+.claude/
+*.log
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
