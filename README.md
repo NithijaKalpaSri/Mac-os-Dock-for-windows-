@@ -14,6 +14,7 @@ A light macOS-style dock, top bar and app launcher for Windows 11, written in Ru
 - **Launcher** that lists your games and apps, with search, favourites and recent items
 - **Light and dark themes** that follow Windows
 - **Replaces the taskbar** while it runs, and puts it back when you quit or if Dock crashes
+- **Tray icon** for reaching Settings or quitting at any time
 - **Steps aside for games**: hides for full-screen apps
 
 ### Dock
@@ -50,7 +51,7 @@ Press **Alt + `** or click the four squares at the top left, then start typing.
 
 The file is not code-signed, so Windows may show "Windows protected your PC". Choose **More info → Run anyway** if you trust the source, or build it yourself as described below.
 
-**To quit** and get the taskbar back, press **Ctrl + Alt + Shift + D**, or use **Settings → Quit Dock**.
+**To quit** and get the taskbar back, right-click Dock's icon among the hidden tray icons and choose **Quit Dock**, or press **Ctrl + Alt + Shift + D**. Open `Dock.exe` to start it again.
 
 **To uninstall**, turn off **Start with Windows**, quit Dock, then delete `Dock.exe` and the folder `%LOCALAPPDATA%\Dock`.
 
@@ -64,7 +65,9 @@ The file is not code-signed, so Windows may show "Windows protected your PC". Ch
 | Right-click a dock icon | Pin it, close it, or hide the dock for that app |
 | Click the arrow on the top bar | Show the hidden tray icons |
 | Right-click that arrow | Choose which tray apps stay visible in the top bar |
-| Click or right-click a tray icon | Open the app, or show its own menu |
+| Click Dock's own tray icon | Open Settings |
+| Right-click Dock's own tray icon | Settings, launcher or Quit |
+| Click or right-click a tray icon in the top bar | Open the app, or show its own menu |
 | Scroll on the top bar | Change the volume |
 | Point at the music island | Open its controls |
 | Ctrl + Alt + Shift + D | Quit and restore the normal desktop |

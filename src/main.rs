@@ -49,9 +49,10 @@ const MSG_WALLPAPER: u32 = WM_APP + 3;
 const MSG_ARRANGE: u32 = WM_APP + 4;
 const MSG_TRAY: u32 = WM_APP + 5;
 const MSG_MEDIA: u32 = WM_APP + 6;
+const MSG_OWN: u32 = WM_APP + 7;
 const PEEK: usize = 2; // timer: pointer has settled at, or left, the dock
 
-pub enum Event { Move(f32), Leave, Down(f32), Dropped, Click(f32), Menu(f32), Tick, Foreground, Reposition, Rebuild, NewWallpaper, WallpaperReady, ExplorerRestarted, Quit, OpenLauncher, Arrange, ThemeChanged, TrayChanged, Media, Island(island::Ev), BarClick(f32), BarMenu(f32), BarMove(f32), BarWheel(f32), Launcher(launcher::Ev) }
+pub enum Event { Move(f32), Leave, Down(f32), Dropped, Click(f32), Menu(f32), Tick, Foreground, Reposition, Rebuild, NewWallpaper, WallpaperReady, ExplorerRestarted, Quit, OpenLauncher, Arrange, ThemeChanged, TrayChanged, /** Dock's own tray icon: right button? */ OwnIcon(bool), Media, Island(island::Ev), BarClick(f32), BarMenu(f32), BarMove(f32), BarWheel(f32), Launcher(launcher::Ev) }
 
 thread_local!(pub static QUEUE: RefCell<Vec<Event>> = RefCell::new(vec![]));
 static WALLPAPER: Mutex<Option<Img>> = Mutex::new(None);
@@ -75,6 +76,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
         MSG_APPBAR if w.0 == 1 => push(Event::Reposition),
         MSG_APPBAR if w.0 == 2 => push(Event::Foreground),
         MSG_TRAY => push(Event::TrayChanged),
+        MSG_OWN => match (l.0 & 0xFFFF) as u32 { WM_LBUTTONUP => push(Event::OwnIcon(false)), WM_RBUTTONUP => push(Event::OwnIcon(true)), _ => {} },
         MSG_MEDIA => push(Event::Media),
         MSG_WALLPAPER => push(Event::WallpaperReady),
         WM_DISPLAYCHANGE | WM_DPICHANGED => push(Event::Rebuild),
@@ -763,6 +765,7 @@ fn main() {
         let mut isle: Option<island::Island> = None;
         set_bar(&mut bar, &app);
         set_island(&mut isle, &app);
+        tray::show_own(h, MSG_OWN);
         let hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_foreground), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
         let ends = [EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND].map(|e| SetWinEventHook(e, e, None, Some(on_arrange), 0, 0, WINEVENT_OUTOFCONTEXT));
@@ -788,6 +791,7 @@ fn main() {
         for k in ends { let _ = UnhookWinEvent(k); }
         if !app.follow.is_invalid() { let _ = UnhookWinEvent(app.follow); }
         pad.close();
+        tray::hide_own(h);
         if let Some(i) = &mut isle { i.close(); }
         if let Some(b) = &mut bar { b.close(); }
         system::release_edge(h);
@@ -822,6 +826,12 @@ fn set_bar(bar: &mut Option<bar::Bar>, app: &App) {
 fn route(e: Event, app: &mut App, bar: &mut Option<bar::Bar>, pad: &mut launcher::Launcher, isle: &mut Option<island::Island>) -> bool {
     match e {
         Event::OpenLauncher => pad.toggle(),
+        Event::OwnIcon(menu) => match if menu { tray::own_menu(app.h) } else { tray::Choice::Settings } {
+            tray::Choice::Settings => pad.settings(),
+            tray::Choice::Launcher => pad.show(),
+            tray::Choice::Quit => return false,
+            tray::Choice::Nothing => {}
+        },
         Event::ThemeChanged => if theme::refresh(app.set.theme) { app.backdrop(); app.dirty = true; if let Some(b) = bar { b.retheme(); } pad.retheme(); },
         Event::Media => if let Some(i) = isle { i.refresh() },
         Event::Island(e) => if let Some(i) = isle { i.handle(e) },
@@ -859,6 +869,7 @@ fn route(e: Event, app: &mut App, bar: &mut Option<bar::Bar>, pad: &mut launcher
             let settle = look || moved || matches!(e, Event::Dropped | Event::Menu(_));
             if !app.handle(e) { return false }
             if settle { app.follow_front(); app.arrange(); }
+            if restarted { tray::show_own(app.h, MSG_OWN); }
             if let Some(b) = bar {
                 if restarted { system::register_edge(b.h, MSG_APPBAR); }
                 if moved { b.place(app.mon, app.scale); b.set_pins(&app.set); }

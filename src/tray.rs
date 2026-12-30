@@ -178,3 +178,58 @@ fn flat(i: &Img) -> bool {
     }
     seen > 0 && hi - lo < 60 && (lo > 190 || hi < 70)
 }
+
+// ---- Dock's own icon ------------------------------------------------------
+
+fn own(h: HWND) -> NOTIFYICONDATAW { NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 1, ..Default::default() } }
+
+/// Put Dock's icon in the tray, so its settings and Quit are always within reach. Presses arrive as `msg`.
+/// Off the main thread, because Explorer can be slow to answer, above all right after signing in.
+pub fn show_own(h: HWND, msg: u32) {
+    let h = h.0 as isize;
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let mut d = NOTIFYICONDATAW { uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: msg, hIcon: own_picture(), ..own(hwnd(h)) };
+        for (a, b) in d.szTip.iter_mut().zip("Dock".encode_utf16()) { *a = b; }
+        for _ in 0..10 {
+            if Shell_NotifyIconW(NIM_ADD, &d).as_bool() || Shell_NotifyIconW(NIM_MODIFY, &d).as_bool() { break }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        // Explorer keeps its own copy of the picture.
+        let _ = DestroyIcon(d.hIcon);
+        CoUninitialize();
+    });
+}
+pub fn hide_own(h: HWND) { unsafe { let _ = Shell_NotifyIconW(NIM_DELETE, &own(h)); } }
+
+unsafe fn own_picture() -> HICON {
+    use windows::Win32::Graphics::Gdi::*;
+    let t = GetSystemMetrics(SM_CXSMICON).max(16);
+    let Ok(i) = crate::icons::png(include_bytes!("../assets/apps.png")) else { return HICON::default() };
+    let mut i = resize(&i, t as usize, t as usize);
+    // Icons store plain colours, not ones already multiplied by their opacity.
+    for p in &mut i.px { let a = *p >> 24; if a > 0 { let c = |s: u32| ((*p >> s & 255) * 255 / a).min(255) << s; *p = a << 24 | c(16) | c(8) | c(0); } }
+    let colour = CreateBitmap(t, t, 1, 32, Some(i.px.as_ptr() as _));
+    let mask = CreateBitmap(t, t, 1, 1, Some(vec![0u8; (t * t) as usize].as_ptr() as _));
+    let icon = CreateIconIndirect(&ICONINFO { fIcon: TRUE, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: colour }).unwrap_or_default();
+    let _ = DeleteObject(colour); let _ = DeleteObject(mask);
+    icon
+}
+
+pub enum Choice { Launcher, Settings, Quit, Nothing }
+pub fn own_menu(h: HWND) -> Choice {
+    unsafe {
+        let Ok(m) = CreatePopupMenu() else { return Choice::Nothing };
+        let _ = AppendMenuW(m, MF_STRING, 1, w!("Settings\u{2026}"));
+        let _ = AppendMenuW(m, MF_STRING, 2, w!("Open launcher"));
+        let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(m, MF_STRING, 3, w!("Quit Dock"));
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let _ = SetForegroundWindow(h);
+        let c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, h, None).0;
+        let _ = PostMessageW(h, WM_NULL, WPARAM(0), LPARAM(0));
+        let _ = DestroyMenu(m);
+        match c { 1 => Choice::Settings, 2 => Choice::Launcher, 3 => Choice::Quit, _ => Choice::Nothing }
+    }
+}

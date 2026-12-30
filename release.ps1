@@ -1,5 +1,5 @@
 # Makes the file to send to other people: dist\Dock.exe (and Dock.zip), with an icon, version details and no personal paths inside.
-param([string]$Version='1.0.0')
+param([string]$Version='1.1.0')
 $ErrorActionPreference='Stop'; Set-Location $PSScriptRoot
 $sysroot=(rustc --print sysroot)
 $map=@("$env:USERPROFILE\.cargo\registry\src=crates","$sysroot=rust","$PSScriptRoot=dock","$env:USERPROFILE=home") | ForEach-Object { "--remap-path-prefix=$_" }

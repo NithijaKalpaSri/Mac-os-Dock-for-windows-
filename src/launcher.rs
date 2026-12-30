@@ -81,6 +81,7 @@ impl Launcher {
             if self.open && GetForegroundWindow() == self.h && !IsIconic(self.h).as_bool() { self.close() } else { self.show() }
         }
     }
+    pub fn settings(&mut self) { self.show(); self.page = 4; self.query.clear(); self.filter(); self.dirty = true; }
     pub fn show(&mut self) {
         unsafe {
             if !self.open {
